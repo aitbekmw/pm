@@ -325,15 +325,18 @@ class AIService:
                 reason="unexpected_error"
             )
 
-    async def summarize_transcript(self, transcript_text: str, meeting_title: str = "") -> Optional[str]:
+    # ИЗМЕНЕНИЕ 1: добавлен параметр meeting_date
+    async def summarize_transcript(self, transcript_text: str, meeting_title: str = "", meeting_date: str = "") -> Optional[str]:
         """Суммаризация транскрипта"""
         try:
             if not transcript_text or not transcript_text.strip():
                 logger.warning("transcript_text is empty")
                 return "Нет текста для суммаризации"
 
+            # ИЗМЕНЕНИЕ 2: добавлена дата в промпт
             prompt = f"""Проанализируй транскрипт встречи и создай краткое резюме.
 Название встречи: {meeting_title if meeting_title else "Без названия"}
+Дата встречи: {meeting_date if meeting_date else "Не указана"}
 Транскрипт:
 {transcript_text}
 Создай структурированное резюме, включающее:
@@ -452,25 +455,17 @@ class AIService:
             result_text = result_text.strip()
             
             # Попытка исправить незавершенные строки в JSON
-            # Ищем незавершенные строки (строки, которые не закрыты кавычками)
-            # Заменяем незавершенные строки на пустые строки
             result_text = re.sub(r':\s*"([^"]*?)$', r': ""', result_text, flags=re.MULTILINE)
-            # Удаляем незавершенные строки в конце
             result_text = re.sub(r',\s*"([^"]*?)$', '', result_text, flags=re.MULTILINE)
             
             try:
                 result = json.loads(result_text)
             except json.JSONDecodeError as json_err:
                 logger.warning(f"JSON decode error: {json_err}. Attempting to fix...")
-                # Попытка найти и исправить проблемные места
-                # Удаляем последнюю незавершенную строку, если она есть
                 lines = result_text.split('\n')
                 fixed_lines = []
                 for i, line in enumerate(lines):
-                    # Если строка содержит незавершенную строку (начинается с " но не заканчивается "),
-                    # и это не последняя строка массива/объекта
                     if ':' in line and line.count('"') % 2 != 0:
-                        # Пытаемся закрыть строку
                         if not line.rstrip().endswith('"') and not line.rstrip().endswith('",'):
                             line = line.rstrip().rstrip(',') + '",'
                     fixed_lines.append(line)
@@ -530,7 +525,7 @@ class AIService:
             response = model_with_instruction.generate_content(
                 prompt,
                 generation_config=genai.types.GenerationConfig(
-                    temperature=0.3, # Меньше креативности, больше точности к исходному тексту
+                    temperature=0.3,
                     max_output_tokens=4000,
                 )
             )
@@ -541,7 +536,6 @@ class AIService:
 
         except Exception as e:
             logger.error(f"Error formatting transcript: {e}", exc_info=True)
-            # В случае ошибки возвращаем хотя бы исходный текст
             return transcript_text
 
     async def format_segments(self, segments: list[dict]) -> list[dict]:
@@ -553,8 +547,6 @@ class AIService:
             return []
             
         try:
-            # Превращаем список сегментов в JSON-строку для обработки
-            # Оставляем только ID и текст, чтобы сэкономить токены и не запутать модель
             segments_to_process = [{"id": s.get("id"), "text": s.get("text")} for s in segments]
             
             prompt = f"""Ниже приведен список сегментов транскрипта встречи (RU, KY, EN).
@@ -587,7 +579,6 @@ class AIService:
 
             processed_segments = json.loads(response.text)
             
-            # Обновляем оригинальные сегменты
             mapping = {s["id"]: s["text"] for s in processed_segments if "id" in s and "text" in s}
             
             for segment in segments:

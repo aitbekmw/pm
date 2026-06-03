@@ -146,7 +146,12 @@ async def process_meeting(ctx, meeting_id: int):
                 processing.progress = 60
                 await db.commit()
 
-                summary_text = await ai_service.summarize_transcript(formatted_transcript, meeting.title)
+                # ИЗМЕНЕНИЕ: передаём дату встречи в summarize_transcript
+                summary_text = await ai_service.summarize_transcript(
+                    formatted_transcript,
+                    meeting.title,
+                    meeting.meeting_date.strftime("%d.%m.%Y %H:%M") if meeting.meeting_date else ""
+                )
                 if not summary_text:
                     raise Exception("Summarization failed")
 
@@ -284,7 +289,12 @@ async def process_meeting_from_subtitle(ctx, meeting_id: int):
                 processing.progress = 40
                 await db.commit()
 
-                summary_text = await ai_service.summarize_transcript(transcript_text, meeting.title)
+                # ИЗМЕНЕНИЕ: передаём дату встречи в summarize_transcript
+                summary_text = await ai_service.summarize_transcript(
+                    transcript_text,
+                    meeting.title,
+                    meeting.meeting_date.strftime("%d.%m.%Y %H:%M") if meeting.meeting_date else ""
+                )
                 if not summary_text:
                     raise Exception("Summarization failed")
 
@@ -398,7 +408,7 @@ async def startup(ctx):
     """Инициализация при запуске воркера"""
     setup_logging()
 
-    if settings.RUN_BOT:  # используем settings вместо os.getenv
+    if settings.RUN_BOT:
         logger.info("ARQ Worker: запуск встроенного Telegram-бота...")
         asyncio.create_task(start_bot_polling())
     else:
